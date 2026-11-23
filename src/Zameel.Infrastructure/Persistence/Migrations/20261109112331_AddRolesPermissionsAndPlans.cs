@@ -139,11 +139,11 @@ namespace Zameel.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: new Guid("55555555-5555-5555-5555-555555555555"));
 
-            // Map existing demo users to their correct roles
-            migrationBuilder.Sql("UPDATE [users] SET [roleId] = '11111111-1111-1111-1111-111111111111' WHERE [email] = 'admin@zameel.app';");
-            migrationBuilder.Sql("UPDATE [users] SET [roleId] = '33333333-3333-3333-3333-333333333333' WHERE [email] = 'aden.bookstore@zameel.app';");
-            migrationBuilder.Sql("UPDATE [users] SET [roleId] = '44444444-4444-4444-4444-444444444444' WHERE [email] = 'ahmed.student@zameel.app';");
-            migrationBuilder.Sql("UPDATE [users] SET [roleId] = '55555555-5555-5555-5555-555555555555' WHERE [email] = 'sara.student@zameel.app';");
+            // Map existing demo users to their correct roles using dynamic SQL to prevent SQL Server batch parse errors
+            migrationBuilder.Sql("EXEC(N'UPDATE [users] SET [roleId] = ''11111111-1111-1111-1111-111111111111'' WHERE [email] = ''admin@zameel.app'';');");
+            migrationBuilder.Sql("EXEC(N'UPDATE [users] SET [roleId] = ''33333333-3333-3333-3333-333333333333'' WHERE [email] = ''aden.bookstore@zameel.app'';');");
+            migrationBuilder.Sql("EXEC(N'UPDATE [users] SET [roleId] = ''44444444-4444-4444-4444-444444444444'' WHERE [email] = ''ahmed.student@zameel.app'';');");
+            migrationBuilder.Sql("EXEC(N'UPDATE [users] SET [roleId] = ''55555555-5555-5555-5555-555555555555'' WHERE [email] = ''sara.student@zameel.app'';');");
 
             migrationBuilder.CreateIndex(
                 name: "IX_users_planId",
