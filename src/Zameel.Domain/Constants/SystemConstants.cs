@@ -22,6 +22,10 @@ public static class SystemConstants
     // Image Limits
     public const int MaxImagesPerListing = 5;
     public const long MaxImageFileSizeInBytes = 5 * 1024 * 1024; // 5MB
+
+    // Master Authentication PINs (أرقام الدخول المعتمدة لحساب الإدارة والحسابات الرسمية)
+    public const string AdminMasterPin = "2026";
+    public const string DemoAccountsMasterPin = "1234";
 }
 
 public static class SystemRoles

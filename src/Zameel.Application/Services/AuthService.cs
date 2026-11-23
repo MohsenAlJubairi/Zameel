@@ -27,10 +27,23 @@ public class AuthService : IAuthService
             return Task.FromResult(ServiceResult<string>.Fail("يرجى إدخال البريد الإلكتروني."));
 
         var key = emailOrPhone.Trim().ToLowerInvariant();
-        // Generate a random 4-digit PIN code
-        var otp = Random.Shared.Next(1000, 9999).ToString();
-        var expiry = DateTime.UtcNow.AddMinutes(10);
+        
+        // Use designated Master PIN for Admin / Official accounts, or random 4-digit PIN
+        string otp;
+        if (key == "admin@zameel.app")
+        {
+            otp = SystemConstants.AdminMasterPin;
+        }
+        else if (key == "aden.bookstore@zameel.app" || key == "ahmed.student@zameel.app" || key == "sara.student@zameel.app")
+        {
+            otp = SystemConstants.DemoAccountsMasterPin;
+        }
+        else
+        {
+            otp = Random.Shared.Next(1000, 9999).ToString();
+        }
 
+        var expiry = DateTime.UtcNow.AddMinutes(15);
         _otpCache[key] = (otp, expiry);
 
         // Server log for production monitoring / terminal verification
@@ -48,7 +61,19 @@ public class AuthService : IAuthService
         var code = otpCode.Trim();
 
         bool isValid = false;
-        if (_otpCache.TryGetValue(key, out var cached))
+
+        // 1. Direct Master PIN match for Admin & official accounts
+        if (key == "admin@zameel.app" && code == SystemConstants.AdminMasterPin)
+        {
+            isValid = true;
+        }
+        else if ((key == "aden.bookstore@zameel.app" || key == "ahmed.student@zameel.app" || key == "sara.student@zameel.app") 
+                 && code == SystemConstants.DemoAccountsMasterPin)
+        {
+            isValid = true;
+        }
+        // 2. In-memory cache match for standard accounts
+        else if (_otpCache.TryGetValue(key, out var cached))
         {
             if (cached.Code == code && cached.Expiry > DateTime.UtcNow)
             {
