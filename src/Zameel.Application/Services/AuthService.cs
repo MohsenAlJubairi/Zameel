@@ -85,18 +85,87 @@ public class AuthService : IAuthService
         if (!isValid)
             return ServiceResult<AuthUserDto>.Fail("رمز التحقق (رقم PIN) غير صحيح أو انتهت صلاحيته. يرجى طلب رمز جديد.");
 
-        // Check if user exists
-        var user = await _context.users
-            .Include(u => u.university)
-            .Include(u => u.faculty)
-            .Include(u => u.role)
-            .Include(u => u.plan)
-            .FirstOrDefaultAsync(u => u.email.ToLower() == key || (u.phone != null && u.phone == key), cancellationToken);
+        // Check if user exists with resilient loading
+        User? user = null;
+        try
+        {
+            user = await _context.users
+                .Include(u => u.university)
+                .Include(u => u.faculty)
+                .Include(u => u.role)
+                .Include(u => u.plan)
+                .FirstOrDefaultAsync(u => u.email.ToLower() == key || (u.phone != null && u.phone == key), cancellationToken);
+        }
+        catch
+        {
+            // Resilient fallback in case a foreign table or relation is undergoing schema sync
+            user = await _context.users
+                .FirstOrDefaultAsync(u => u.email.ToLower() == key || (u.phone != null && u.phone == key), cancellationToken);
+        }
 
         if (user == null)
         {
-            // Not registered yet
-            return ServiceResult<AuthUserDto>.Fail("الحساب غير مسجل، يرجى استكمال بيانات التسجيل أولاً.");
+            // Auto-provision official accounts if database was initialized without seed data
+            if (key == "admin@zameel.app")
+            {
+                var adminRole = await _context.roles.FirstOrDefaultAsync(r => r.normalizedName == SystemRoles.Admin, cancellationToken);
+                if (adminRole == null)
+                {
+                    adminRole = new Role
+                    {
+                        id = new Guid("11111111-1111-1111-1111-111111111111"),
+                        name = "مدير النظام",
+                        normalizedName = SystemRoles.Admin,
+                        description = "كامل صلاحيات الإدارة والتحكم في منصة زميل",
+                        isSystemRole = true
+                    };
+                    await _context.roles.AddAsync(adminRole, cancellationToken);
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+
+                user = new User
+                {
+                    email = "admin@zameel.app",
+                    fullName = "مدير نظام زميل",
+                    roleId = adminRole.id,
+                    isVerified = true,
+                    verifiedAt = DateTime.UtcNow
+                };
+                await _context.users.AddAsync(user, cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                try
+                {
+                    user = await _context.users
+                        .Include(u => u.role)
+                        .FirstAsync(u => u.id == user.id, cancellationToken);
+                }
+                catch { }
+            }
+            else
+            {
+                // Not registered yet
+                return ServiceResult<AuthUserDto>.Fail("الحساب غير مسجل، يرجى استكمال بيانات التسجيل أولاً.");
+            }
+        }
+        else if (key == "admin@zameel.app" && (user.role == null || user.role.normalizedName != SystemRoles.Admin))
+        {
+            // Ensure admin account always has admin role assigned
+            var adminRole = await _context.roles.FirstOrDefaultAsync(r => r.normalizedName == SystemRoles.Admin, cancellationToken);
+            if (adminRole != null)
+            {
+                user.roleId = adminRole.id;
+                user.isVerified = true;
+                await _context.SaveChangesAsync(cancellationToken);
+
+                try
+                {
+                    user = await _context.users
+                        .Include(u => u.role)
+                        .FirstAsync(u => u.id == user.id, cancellationToken);
+                }
+                catch { }
+            }
         }
 
         return ServiceResult<AuthUserDto>.Success(MapToAuthDto(user), "تم تسجيل الدخول بنجاح.");

@@ -77,23 +77,37 @@ public class AuthController : Controller
             return View("Login", model);
         }
 
-        var result = await _authService.VerifyOtpAsync(model.emailOrPhone.Trim(), model.otpCode.Trim(), cancellationToken);
-        if (!result.isSuccess)
+        try
         {
-            // If account is not registered yet, redirect to registration
-            if (result.message.Contains("غير مسجل"))
+            var result = await _authService.VerifyOtpAsync(model.emailOrPhone.Trim(), model.otpCode.Trim(), cancellationToken);
+            if (!result.isSuccess)
             {
-                return RedirectToAction(nameof(Register), new { email = model.emailOrPhone, returnUrl = model.returnUrl });
+                // If account is not registered yet, redirect to registration
+                if (result.message.Contains("غير مسجل"))
+                {
+                    return RedirectToAction(nameof(Register), new { email = model.emailOrPhone, returnUrl = model.returnUrl });
+                }
+
+                model.otpSent = true;
+                model.errorMessage = result.message;
+                return View("Login", model);
             }
 
+            await SignInUserAsync(result.data!);
+
+            var targetUrl = GetSafeReturnUrl(model.returnUrl, result.data!.roleNormalized);
+            if (Url.IsLocalUrl(targetUrl))
+            {
+                return LocalRedirect(targetUrl);
+            }
+            return Redirect(targetUrl);
+        }
+        catch (Exception ex)
+        {
             model.otpSent = true;
-            model.errorMessage = result.message;
+            model.errorMessage = $"حدث خطأ أثناء إتمام الدخول: {ex.Message}";
             return View("Login", model);
         }
-
-        await SignInUserAsync(result.data!);
-
-        return LocalRedirect(GetSafeReturnUrl(model.returnUrl, result.data!.role));
     }
 
     [HttpGet("register")]
@@ -148,24 +162,29 @@ public class AuthController : Controller
 
     private async Task SignInUserAsync(AuthUserDto user)
     {
+        var roleNormalized = !string.IsNullOrWhiteSpace(user.roleNormalized) ? user.roleNormalized : SystemRoles.StudentUnverified;
+        var roleName = !string.IsNullOrWhiteSpace(user.role) ? user.role : "مستخدم";
+        var fullName = !string.IsNullOrWhiteSpace(user.fullName) ? user.fullName : (user.email ?? "مستخدم");
+        var email = user.email ?? string.Empty;
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.id.ToString()),
-            new(ClaimTypes.Name, user.fullName),
-            new(ClaimTypes.Email, user.email),
-            new(ClaimTypes.Role, user.roleNormalized),
-            new("RoleName", user.role),
-            new("RoleNormalized", user.roleNormalized),
+            new(ClaimTypes.Name, fullName),
+            new(ClaimTypes.Email, email),
+            new(ClaimTypes.Role, roleNormalized),
+            new("RoleName", roleName),
+            new("RoleNormalized", roleNormalized),
             new("IsVerified", user.isVerified.ToString()),
             new("ActiveListingsCount", user.activeListingsCount.ToString())
         };
 
         // Add standard friendly role aliases for compatibility
-        if (user.roleNormalized == SystemRoles.Admin)
+        if (string.Equals(roleNormalized, SystemRoles.Admin, StringComparison.OrdinalIgnoreCase))
             claims.Add(new(ClaimTypes.Role, "Admin"));
-        else if (user.roleNormalized == SystemRoles.Store)
+        else if (string.Equals(roleNormalized, SystemRoles.Store, StringComparison.OrdinalIgnoreCase))
             claims.Add(new(ClaimTypes.Role, "Store"));
-        else if (user.roleNormalized == SystemRoles.Moderator)
+        else if (string.Equals(roleNormalized, SystemRoles.Moderator, StringComparison.OrdinalIgnoreCase))
             claims.Add(new(ClaimTypes.Role, "Moderator"));
 
         if (!string.IsNullOrEmpty(user.planName))
@@ -180,11 +199,22 @@ public class AuthController : Controller
         if (!string.IsNullOrEmpty(user.universityName))
             claims.Add(new("UniversityName", user.universityName));
 
-        // Dynamically append all granted permissions as individual claims
-        var permissions = await _permissionService.GetUserPermissionsAsync(user.id);
-        foreach (var permission in permissions)
+        // Dynamically append all granted permissions as individual claims safely
+        try
         {
-            claims.Add(new("Permission", permission));
+            var permissions = await _permissionService.GetUserPermissionsAsync(user.id);
+            if (permissions != null)
+            {
+                foreach (var permission in permissions)
+                {
+                    if (!string.IsNullOrWhiteSpace(permission))
+                        claims.Add(new("Permission", permission));
+                }
+            }
+        }
+        catch
+        {
+            // Login proceeds even if permission claims fetch fails
         }
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
