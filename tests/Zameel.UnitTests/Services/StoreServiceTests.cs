@@ -1,4 +1,7 @@
 using FluentAssertions;
+using Moq;
+using Zameel.Application.DTOs;
+using Zameel.Application.Interfaces;
 using Zameel.Application.Services;
 using Zameel.Domain.Constants;
 using Zameel.Domain.Entities;
@@ -233,5 +236,95 @@ public class StoreServiceTests
 
         var updatedSeller = await context.users.FindAsync(student.id);
         updatedSeller!.activeListingsCount.Should().Be(initialCount - 1);
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // Real-time SignalR & Chat Notification Tests
+    // ─────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task ApproveDropoffListingAsync_WithNotifier_DispatchesChatMessageAndNotification()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.Create();
+        var (storeUser, _, student, listing) = await BuildHandoverScenarioAsync(context, ListingStatus.PendingConfirmation);
+
+        var mockChat = new Mock<IChatService>();
+        var mockNotifier = new Mock<IChatNotifier>();
+
+        var service = new StoreService(context, mockChat.Object, mockNotifier.Object);
+
+        // Act
+        var result = await service.ApproveDropoffListingAsync(listing.id, storeUser.id);
+
+        // Assert
+        result.isSuccess.Should().BeTrue();
+        mockChat.Verify(c => c.SendMessageAsync(
+            storeUser.id,
+            It.Is<SendMessageDto>(dto => dto.receiverId == student.id && dto.listingId == listing.id),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        mockNotifier.Verify(n => n.NotifyUserAsync(
+            student.id,
+            "StoreDropoffApproved",
+            It.IsAny<object>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ConfirmHandoverSoldAsync_WithNotifier_DispatchesChatMessageAndNotification()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.Create();
+        var (storeUser, _, student, listing) = await BuildHandoverScenarioAsync(context, ListingStatus.Active);
+
+        var mockChat = new Mock<IChatService>();
+        var mockNotifier = new Mock<IChatNotifier>();
+
+        var service = new StoreService(context, mockChat.Object, mockNotifier.Object);
+
+        // Act
+        var result = await service.ConfirmHandoverSoldAsync(listing.id, storeUser.id);
+
+        // Assert
+        result.isSuccess.Should().BeTrue();
+        mockChat.Verify(c => c.SendMessageAsync(
+            storeUser.id,
+            It.Is<SendMessageDto>(dto => dto.receiverId == student.id && dto.listingId == listing.id),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        mockNotifier.Verify(n => n.NotifyUserAsync(
+            student.id,
+            "StoreHandoverCompleted",
+            It.IsAny<object>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RejectDropoffListingAsync_WithNotifier_DispatchesChatMessageAndNotification()
+    {
+        // Arrange
+        using var context = TestDbContextFactory.Create();
+        var (storeUser, _, student, listing) = await BuildHandoverScenarioAsync(context, ListingStatus.PendingConfirmation);
+
+        var mockChat = new Mock<IChatService>();
+        var mockNotifier = new Mock<IChatNotifier>();
+
+        var service = new StoreService(context, mockChat.Object, mockNotifier.Object);
+
+        // Act
+        var result = await service.RejectDropoffListingAsync(listing.id, storeUser.id, "الملزمة غير كاملة");
+
+        // Assert
+        result.isSuccess.Should().BeTrue();
+        mockChat.Verify(c => c.SendMessageAsync(
+            storeUser.id,
+            It.Is<SendMessageDto>(dto => dto.receiverId == student.id && dto.content.Contains("الملزمة غير كاملة")),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        mockNotifier.Verify(n => n.NotifyUserAsync(
+            student.id,
+            "StoreDropoffRejected",
+            It.IsAny<object>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 }

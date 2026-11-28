@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Zameel.Application;
+using Zameel.Application.Interfaces;
 using Zameel.Infrastructure;
 using Zameel.Infrastructure.Persistence;
+using Zameel.Web.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,7 @@ builder.Services.AddControllersWithViews()
 
 // 4. Real-time Campus Messaging (SignalR - Built-in .NET)
 builder.Services.AddSignalR();
+builder.Services.AddScoped<IChatNotifier, SignalRChatNotifier>();
 
 // 5. High Performance Response Compression & Caching for Campus Mobile Networks
 builder.Services.AddResponseCompression(options =>

@@ -102,7 +102,7 @@
                                     <li><a class="dropdown-item rounded-3 py-2" href="/store">لوحة إدارة المكتبة</a></li>
                                 }
                                 <li><a class="dropdown-item rounded-3 py-2" asp-controller="Profile" asp-action="Index">الملف الأكاديمي والكوتا</a></li>
-                                <li><a class="dropdown-item rounded-3 py-2 d-flex align-items-center justify-content-between" asp-controller="Chat" asp-action="Index"><span>الرسائل والمحادثات</span> 💬</a></li>
+                                <li><a class="dropdown-item rounded-3 py-2 d-flex align-items-center justify-content-between" asp-controller="Chat" asp-action="Index"><span>الرسائل والمحادثات</span> <span id="headerChatBadge" class="badge bg-danger rounded-pill d-none" style="font-size: 0.65rem;">0</span></a></li>
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li><a class="dropdown-item rounded-3 py-2 text-danger" asp-controller="Auth" asp-action="Logout">تسجيل الخروج</a></li>
                             </ul>
@@ -165,6 +165,7 @@
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
             <span>الرسائل</span>
+            <span id="navChatBadge" class="position-absolute top-0 start-50 badge rounded-pill bg-danger d-none" style="font-size: 0.62rem; transform: translate(6px, -2px) !important;">0</span>
         </a>
 
         @if (User.IsInRole("Admin"))
@@ -194,6 +195,112 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div id="zameelToastContainer" class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index: 1090; max-width: 440px; width: 100%; pointer-events: none;"></div>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+        <script>
+            (function () {
+                let unreadCount = 0;
+                const navBadge = document.getElementById('navChatBadge');
+                const headerBadge = document.getElementById('headerChatBadge');
+                const toastContainer = document.getElementById('zameelToastContainer');
+
+                function updateBadges(count) {
+                    unreadCount = Math.max(0, count);
+                    if (navBadge) {
+                        if (unreadCount > 0) {
+                            navBadge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+                            navBadge.classList.remove('d-none');
+                        } else {
+                            navBadge.classList.add('d-none');
+                        }
+                    }
+                    if (headerBadge) {
+                        if (unreadCount > 0) {
+                            headerBadge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+                            headerBadge.classList.remove('d-none');
+                        } else {
+                            headerBadge.classList.add('d-none');
+                        }
+                    }
+                }
+
+                function showToast(icon, title, message, url) {
+                    if (!toastContainer) return;
+                    const toast = document.createElement('div');
+                    toast.className = 'card shadow-lg border-0 rounded-4 p-3 mb-2';
+                    toast.style.cssText = 'pointer-events: auto; background: #ffffff; border-right: 4px solid var(--brand-mint, #00E5A3) !important; cursor: pointer; transition: all 0.3s ease;';
+                    toast.innerHTML = `
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fs-4 flex-shrink-0">${icon}</span>
+                            <div class="flex-grow-1 text-truncate">
+                                <h6 class="fw-bold mb-0 text-dark small text-truncate">${title}</h6>
+                                <p class="text-muted mb-0 small text-truncate" style="font-size: 0.76rem;">${message}</p>
+                            </div>
+                            <button type="button" class="btn-close btn-close-sm flex-shrink-0" aria-label="Close"></button>
+                        </div>
+                    `;
+                    toast.querySelector('.btn-close').addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        toast.remove();
+                    });
+                    toast.addEventListener('click', function () {
+                        window.location.href = url || '/chat';
+                    });
+                    toastContainer.appendChild(toast);
+                    setTimeout(function () {
+                        toast.style.opacity = '0';
+                        setTimeout(function () { toast.remove(); }, 350);
+                    }, 5500);
+                }
+
+                // Initial fetch
+                fetch('/chat/unread-count')
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data && typeof data.count === 'number') {
+                            updateBadges(data.count);
+                        }
+                    })
+                    .catch(function () {});
+
+                // Real-time SignalR
+                if (typeof signalR !== 'undefined') {
+                    const connection = new signalR.HubConnectionBuilder()
+                        .withUrl("/hubs/chat")
+                        .withAutomaticReconnect()
+                        .build();
+
+                    connection.on("NewMessagePing", function (data) {
+                        updateBadges(unreadCount + 1);
+                        showToast('💬', data.senderName || 'رسالة جديدة', data.content || '', '/chat/' + data.senderId);
+                    });
+
+                    connection.on("StoreDropoffApproved", function (data) {
+                        updateBadges(unreadCount + 1);
+                        showToast('✅', data.storeName || 'المكتبة الجامعية', data.message || 'تم اعتماد معروضك بنجاح!', '/chat');
+                    });
+
+                    connection.on("StoreDropoffRejected", function (data) {
+                        updateBadges(unreadCount + 1);
+                        showToast('⚠️', data.storeName || 'المكتبة الجامعية', data.message || 'تعذر استلام المعروض.', '/chat');
+                    });
+
+                    connection.on("StoreHandoverCompleted", function (data) {
+                        updateBadges(unreadCount + 1);
+                        showToast('🎉', data.storeName || 'المكتبة الجامعية', data.message || 'تم تسليم معروضك للمشتري بنجاح!', '/chat');
+                    });
+
+                    connection.start().catch(function (err) {
+                        console.debug('SignalR notification listener:', err);
+                    });
+                }
+            })();
+        </script>
+    }
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

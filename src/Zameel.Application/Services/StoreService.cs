@@ -10,10 +10,17 @@ namespace Zameel.Application.Services;
 public class StoreService : IStoreService
 {
     private readonly IApplicationDbContext _context;
+    private readonly IChatService? _chatService;
+    private readonly IChatNotifier? _chatNotifier;
 
-    public StoreService(IApplicationDbContext context)
+    public StoreService(
+        IApplicationDbContext context,
+        IChatService? chatService = null,
+        IChatNotifier? chatNotifier = null)
     {
         _context = context;
+        _chatService = chatService;
+        _chatNotifier = chatNotifier;
     }
 
     public async Task<ServiceResult<StoreDashboardDto>> GetStoreDashboardAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -183,6 +190,25 @@ public class StoreService : IStoreService
 
         await _context.SaveChangesAsync(cancellationToken);
 
+        // Dispatch real-time student notification and chat message
+        if (_chatService != null && listing.userId != storeUserId)
+        {
+            var messageContent = $"✅ أهلاً زميلنا، تم فحص واستلام معروضك «{listing.title}» بنجاح في مكتبتنا ({profile.storeName})، وتم تفعيل ظهوره في السوق الجامعي للطلاب!";
+            await _chatService.SendMessageAsync(storeUserId, new SendMessageDto(listing.userId, listing.id, messageContent), cancellationToken);
+
+            if (_chatNotifier != null)
+            {
+                await _chatNotifier.NotifyUserAsync(listing.userId, "StoreDropoffApproved", new
+                {
+                    listingId = listing.id,
+                    listingTitle = listing.title,
+                    storeName = profile.storeName,
+                    message = messageContent,
+                    createdAt = DateTime.UtcNow
+                }, cancellationToken);
+            }
+        }
+
         return ServiceResult<bool>.Success(true, AppMessages.StoreListingApproved);
     }
 
@@ -221,6 +247,27 @@ public class StoreService : IStoreService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Dispatch real-time student rejection notification and chat message
+        if (_chatService != null && listing.userId != storeUserId)
+        {
+            var rejectReason = !string.IsNullOrWhiteSpace(reason) ? reason : "عدم مطابقة المعروض أو تعذر الإيداع";
+            var messageContent = $"⚠️ تنبيه من مكتبة ({profile.storeName}): تعذر اعتماد استلام معروضك «{listing.title}». السبب: {rejectReason}. تم إلغاء الإعلان واستعادة كوتا الإعلانات الخاصة بك.";
+            await _chatService.SendMessageAsync(storeUserId, new SendMessageDto(listing.userId, listing.id, messageContent), cancellationToken);
+
+            if (_chatNotifier != null)
+            {
+                await _chatNotifier.NotifyUserAsync(listing.userId, "StoreDropoffRejected", new
+                {
+                    listingId = listing.id,
+                    listingTitle = listing.title,
+                    storeName = profile.storeName,
+                    reason = rejectReason,
+                    message = messageContent,
+                    createdAt = DateTime.UtcNow
+                }, cancellationToken);
+            }
+        }
 
         return ServiceResult<bool>.Success(true, AppMessages.StoreListingRejected);
     }
@@ -264,6 +311,25 @@ public class StoreService : IStoreService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        // Dispatch real-time student sale/handover completion notification and chat message
+        if (_chatService != null && listing.userId != storeUserId)
+        {
+            var messageContent = $"🎉 مبارك! تم تسليم معروضك «{listing.title}» للمشتري بنجاح في مكتبتنا ({profile.storeName})، وتم إتمام البيع واستعادة كوتا الإعلانات لحسابك.";
+            await _chatService.SendMessageAsync(storeUserId, new SendMessageDto(listing.userId, listing.id, messageContent), cancellationToken);
+
+            if (_chatNotifier != null)
+            {
+                await _chatNotifier.NotifyUserAsync(listing.userId, "StoreHandoverCompleted", new
+                {
+                    listingId = listing.id,
+                    listingTitle = listing.title,
+                    storeName = profile.storeName,
+                    message = messageContent,
+                    createdAt = DateTime.UtcNow
+                }, cancellationToken);
+            }
+        }
 
         return ServiceResult<bool>.Success(true, "تم تأكيد تسليم السلعة للمشتري بنجاح، وتسوية حالة الإعلان كمباع.");
     }
