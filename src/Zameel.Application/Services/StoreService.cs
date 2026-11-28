@@ -225,6 +225,49 @@ public class StoreService : IStoreService
         return ServiceResult<bool>.Success(true, AppMessages.StoreListingRejected);
     }
 
+    public async Task<ServiceResult<bool>> ConfirmHandoverSoldAsync(Guid listingId, Guid storeUserId, CancellationToken cancellationToken = default)
+    {
+        var profile = await _context.storeProfiles
+            .FirstOrDefaultAsync(sp => sp.userId == storeUserId, cancellationToken);
+
+        if (profile == null)
+        {
+            return ServiceResult<bool>.Fail("ملف المكتبة غير موجود.");
+        }
+
+        var listing = await _context.listings
+            .FirstOrDefaultAsync(l => l.id == listingId, cancellationToken);
+
+        if (listing == null)
+        {
+            return ServiceResult<bool>.Fail(AppMessages.ItemNotFound);
+        }
+
+        if (listing.pickupStoreId != profile.id)
+        {
+            return ServiceResult<bool>.Fail("هذه السلعة غير مودعة لدى مكتبتك.");
+        }
+
+        if (listing.status != ListingStatus.Active)
+        {
+            return ServiceResult<bool>.Fail("هذه السلعة ليست في حالة نشطة حالياً.");
+        }
+
+        listing.status = ListingStatus.Sold;
+        listing.updatedAt = DateTime.UtcNow;
+
+        // Restore student active listing quota slot
+        var seller = await _context.users.FirstOrDefaultAsync(u => u.id == listing.userId, cancellationToken);
+        if (seller != null && seller.activeListingsCount > 0)
+        {
+            seller.activeListingsCount--;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult<bool>.Success(true, "تم تأكيد تسليم السلعة للمشتري بنجاح، وتسوية حالة الإعلان كمباع.");
+    }
+
     public async Task<ServiceResult<List<StoreDropdownDto>>> GetApprovedStoresByUniversityAsync(Guid universityId, CancellationToken cancellationToken = default)
     {
         var stores = await _context.storeProfiles

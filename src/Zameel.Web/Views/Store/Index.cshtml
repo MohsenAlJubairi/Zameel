@@ -262,9 +262,20 @@
                                         </div>
                                     </div>
                                 </div>
-                                <span class="badge bg-success-subtle text-success border rounded-pill px-2 py-1 flex-shrink-0" style="font-size: 0.7rem;">
-                                    جاهز للاستلام
-                                </span>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-success-subtle text-success border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
+                                        جاهز للاستلام
+                                    </span>
+                                    <form asp-action="ConfirmHandover" method="post" class="d-inline"
+                                          onsubmit="return confirm('هل تأكد قدوم المشتري واستلامه للسلعة؟ سيتم إغلاق الإعلان كـ «مباع».');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="listingId" value="@hosted.id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1 fw-semibold"
+                                                style="font-size: 0.7rem;" title="تأكيد استلام المشتري وإغلاق الإعلان كمباع">
+                                            ✓ تسليم للمشتري
+                                        </button>
+                                    </form>
+                                </div>
                             </div>
                         </div>
                     }

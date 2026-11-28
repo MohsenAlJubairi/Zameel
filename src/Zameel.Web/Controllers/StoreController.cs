@@ -110,4 +110,27 @@ public class StoreController : Controller
 
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost("confirm-handover")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmHandover(Guid listingId, CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+        {
+            return RedirectToAction("Login", "Auth", new { returnUrl = "/store" });
+        }
+
+        var result = await _storeService.ConfirmHandoverSoldAsync(listingId, userId.Value, cancellationToken);
+        if (result.isSuccess)
+        {
+            TempData["SuccessMessage"] = result.message;
+        }
+        else
+        {
+            TempData["ErrorMessage"] = result.message;
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
 }
