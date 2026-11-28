@@ -35,7 +35,14 @@ builder.Services.AddControllersWithViews()
 // 4. Real-time Campus Messaging (SignalR - Built-in .NET)
 builder.Services.AddSignalR();
 
-// 4. Rate Limiter (KISS Security for OTP & Comments spam protection)
+// 5. High Performance Response Compression & Caching for Campus Mobile Networks
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
+builder.Services.AddResponseCaching();
+
+// 6. Rate Limiter (KISS Security for OTP & Comments spam protection)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -81,6 +88,8 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseResponseCompression();
+app.UseResponseCaching();
 app.UseRouting();
 
 app.UseRateLimiter();

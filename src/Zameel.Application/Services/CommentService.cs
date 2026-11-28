@@ -104,10 +104,10 @@ public class CommentService : ICommentService
             return ServiceResult<CommentDto>.Fail(AppMessages.CommentContentRequired);
         }
 
-        var content = dto.content.Trim();
+        var content = TextSecuritySanitizer.Sanitize(dto.content);
         if (content.Length < 2)
         {
-            return ServiceResult<CommentDto>.Fail("نص التعليق قصير جداً.");
+            return ServiceResult<CommentDto>.Fail("نص التعليق قصير جداً أو غير صالح.");
         }
 
         if (content.Length > 1000)

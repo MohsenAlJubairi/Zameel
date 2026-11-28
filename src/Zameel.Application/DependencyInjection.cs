@@ -8,6 +8,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddMemoryCache();
+
         services.AddScoped<IAcademicCatalogService, AcademicCatalogService>();
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<IQuotaService, QuotaService>();

@@ -5,4 +5,7 @@
     <Project Path="src/Zameel.Infrastructure/Zameel.Infrastructure.csproj" />
     <Project Path="src/Zameel.Web/Zameel.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Zameel.UnitTests/Zameel.UnitTests.csproj" />
+  </Folder>
 </Solution>

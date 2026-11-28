@@ -6,21 +6,32 @@ using Zameel.Domain.Constants;
 using Zameel.Domain.Entities;
 using Zameel.Domain.Enums;
 
+using Microsoft.Extensions.Caching.Memory;
+
 namespace Zameel.Application.Services;
 
 public class AdminService : IAdminService
 {
     private readonly IApplicationDbContext _context;
     private readonly IQuotaService _quotaService;
+    private readonly IMemoryCache? _cache;
 
-    public AdminService(IApplicationDbContext context, IQuotaService quotaService)
+    private const string DashboardStatsCacheKey = "Admin_Dashboard_Stats";
+    private static readonly TimeSpan StatsCacheDuration = TimeSpan.FromSeconds(60);
+
+    public AdminService(IApplicationDbContext context, IQuotaService quotaService, IMemoryCache? cache = null)
     {
         _context = context;
         _quotaService = quotaService;
+        _cache = cache;
     }
 
     public async Task<ServiceResult<AdminDashboardStatsDto>> GetDashboardStatsAsync(CancellationToken cancellationToken = default)
     {
+        if (_cache != null && _cache.TryGetValue(DashboardStatsCacheKey, out AdminDashboardStatsDto? cachedStats) && cachedStats != null)
+        {
+            return ServiceResult<AdminDashboardStatsDto>.Success(cachedStats);
+        }
         var totalActiveListings = await _context.listings
             .AsNoTracking()
             .CountAsync(l => l.status == ListingStatus.Active, cancellationToken);
@@ -92,6 +103,11 @@ public class AdminService : IAdminService
             recentVerifications,
             recentSoldReports
         );
+
+        if (_cache != null)
+        {
+            _cache.Set(DashboardStatsCacheKey, stats, StatsCacheDuration);
+        }
 
         return ServiceResult<AdminDashboardStatsDto>.Success(stats);
     }
