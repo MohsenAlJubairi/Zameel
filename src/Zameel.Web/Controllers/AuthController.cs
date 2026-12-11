@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Mvc;
 using Zameel.Application.DTOs;
 using Zameel.Application.Interfaces;
@@ -149,6 +150,73 @@ public class AuthController : Controller
         TempData["SuccessMessage"] = $"أهلاً بك يا {result.data.fullName} في زميل! تم إنشاء حسابك بنجاح.";
 
         return LocalRedirect(GetSafeReturnUrl(model.returnUrl, result.data.roleNormalized));
+    }
+
+    [HttpGet("google-login")]
+    public IActionResult GoogleLogin(string? returnUrl)
+    {
+        var redirectUrl = Url.Action(nameof(GoogleCallback), "Auth", new { returnUrl });
+        var properties = new AuthenticationProperties { RedirectUri = redirectUrl };
+        return Challenge(properties, GoogleDefaults.AuthenticationScheme);
+    }
+
+    [HttpGet("google-callback")]
+    public async Task<IActionResult> GoogleCallback(string? returnUrl, string? remoteError, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(remoteError))
+        {
+            return View("Login", new LoginViewModel
+            {
+                returnUrl = returnUrl,
+                errorMessage = $"تعذر تسجيل الدخول عبر Google: {remoteError}"
+            });
+        }
+
+        var authenticateResult = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (!authenticateResult.Succeeded || authenticateResult.Principal == null)
+        {
+            return View("Login", new LoginViewModel
+            {
+                returnUrl = returnUrl,
+                errorMessage = "فشلت مصادقة Google، يرجى المحاولة مرة أخرى."
+            });
+        }
+
+        var email = authenticateResult.Principal.FindFirstValue(ClaimTypes.Email);
+        var fullName = authenticateResult.Principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+        var avatarUrl = authenticateResult.Principal.FindFirstValue("picture")
+            ?? authenticateResult.Principal.FindFirstValue("urn:google:picture");
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return View("Login", new LoginViewModel
+            {
+                returnUrl = returnUrl,
+                errorMessage = "لم يزودنا حساب Google بالبريد الإلكتروني المطلوب."
+            });
+        }
+
+        var result = await _authService.ExternalLoginOrRegisterAsync(email, fullName, avatarUrl, cancellationToken);
+        if (!result.isSuccess || result.data == null)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return View("Login", new LoginViewModel
+            {
+                returnUrl = returnUrl,
+                errorMessage = result.message
+            });
+        }
+
+        await SignInUserAsync(result.data);
+        TempData["SuccessMessage"] = result.message;
+
+        var targetUrl = GetSafeReturnUrl(returnUrl, result.data.roleNormalized);
+        if (Url.IsLocalUrl(targetUrl))
+        {
+            return LocalRedirect(targetUrl);
+        }
+        return Redirect(targetUrl);
     }
 
 

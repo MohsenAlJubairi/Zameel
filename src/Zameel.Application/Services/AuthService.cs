@@ -218,6 +218,68 @@ public class AuthService : IAuthService
         return ServiceResult<AuthUserDto>.Success(MapToAuthDto(createdUser), "تم إنشاء الحساب بنجاح، مرحباً بك في زميل!");
     }
 
+    public async Task<ServiceResult<AuthUserDto>> ExternalLoginOrRegisterAsync(string email, string fullName, string? avatarUrl = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return ServiceResult<AuthUserDto>.Fail("لم يتمكن مزود الدخول من تزويدنا بالبريد الإلكتروني.");
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var user = await _context.users
+            .Include(u => u.university)
+            .Include(u => u.faculty)
+            .Include(u => u.role)
+            .Include(u => u.plan)
+            .FirstOrDefaultAsync(u => u.email.ToLower() == normalizedEmail, cancellationToken);
+
+        if (user != null)
+        {
+            if (string.IsNullOrWhiteSpace(user.avatarUrl) && !string.IsNullOrWhiteSpace(avatarUrl))
+            {
+                user.avatarUrl = avatarUrl.Trim();
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            return ServiceResult<AuthUserDto>.Success(MapToAuthDto(user), "تم تسجيل الدخول بحساب Google بنجاح.");
+        }
+
+        var defaultRole = await _context.roles
+            .FirstOrDefaultAsync(r => r.normalizedName == SystemRoles.StudentUnverified, cancellationToken)
+            ?? await _context.roles.FirstOrDefaultAsync(cancellationToken);
+
+        if (defaultRole == null)
+            return ServiceResult<AuthUserDto>.Fail("خطأ في تهيئة النظام: لا يوجد أدوار محددة.");
+
+        var defaultPlan = await _context.plans
+            .FirstOrDefaultAsync(p => p.isDefault && p.isActive, cancellationToken);
+
+        var displayName = string.IsNullOrWhiteSpace(fullName)
+            ? normalizedEmail.Split('@')[0]
+            : fullName.Trim();
+
+        var newUser = new User
+        {
+            fullName = displayName,
+            email = normalizedEmail,
+            avatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl.Trim(),
+            roleId = defaultRole.id,
+            planId = defaultPlan?.id,
+            isVerified = false,
+            activeListingsCount = 0
+        };
+
+        await _context.users.AddAsync(newUser, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var createdUser = await _context.users
+            .Include(u => u.university)
+            .Include(u => u.faculty)
+            .Include(u => u.role)
+            .Include(u => u.plan)
+            .FirstAsync(u => u.id == newUser.id, cancellationToken);
+
+        return ServiceResult<AuthUserDto>.Success(MapToAuthDto(createdUser), "تم إنشاء حسابك وتسجيل الدخول عبر Google بنجاح!");
+    }
+
     public async Task<ServiceResult<AuthUserDto>> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var user = await _context.users

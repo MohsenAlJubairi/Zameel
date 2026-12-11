@@ -11,6 +11,8 @@ public interface IAuthService
 
     Task<ServiceResult<AuthUserDto>> RegisterStudentAsync(RegisterStudentDto dto, CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<AuthUserDto>> ExternalLoginOrRegisterAsync(string email, string fullName, string? avatarUrl = null, CancellationToken cancellationToken = default);
+
     Task<ServiceResult<AuthUserDto>> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
 
     Task<ServiceResult<List<DemoUserItemDto>>> GetDemoUsersAsync(CancellationToken cancellationToken = default);
