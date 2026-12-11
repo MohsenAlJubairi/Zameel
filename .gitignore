@@ -24,7 +24,8 @@ bld/
 *.sln.docstates
 *.suo
 
-.agents
+.agents/
+GEMINI.md
 
 # Visual Studio Code
 .vscode/*
